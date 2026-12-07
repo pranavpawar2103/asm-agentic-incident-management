@@ -88,7 +88,8 @@ async def test_sync_creates_then_updates(client, fake_jira):
     assert fake_jira["agents"] == 1  # only the open ticket goes to the agents, closed one is history
     second = (await client.post("/api/v1/jira/sync")).json()
     assert (second["created"], second["updated"], second["queued"]) == (0, 2, 0)
-    assert fake_jira["agents"] == 1 and fake_jira["search"] == [None, None]  # manual syncs pull everything
+    # The fake agents check nothing, so the open ticket still waits for its first check and the next sync sends it again.
+    assert fake_jira["agents"] == 2 and fake_jira["search"] == [None, None]  # manual syncs pull everything
     history = (await client.get("/api/v1/jira/syncs")).json()
     assert [h["id"] for h in history] == [second["id"], first["id"]]
     ticket = (await client.get("/api/v1/servicenow/tickets/AMS-7")).json()
@@ -106,6 +107,18 @@ def test_map_ticket_for_the_agents():
     assert row["application"] == "PayrollPro" and row["assignment_group"] == "AMS-Finance"
     assert row["closed_at"] is None and "Jane Doe" not in str(row["raw"])
     assert jira.map_ticket(ISSUE, None)["status"] == "closed"
+
+
+def test_map_ticket_keeps_the_reporter_account_id_through_masking():
+    reporter = {"displayName": "Jane Doe", "emailAddress": "jane.doe@example.com", "accountId": "5b10ac8d82e05b22cc7d4ef5"}
+    row = jira.map_ticket({"key": "AMS-9", "fields": {**OPEN_ISSUE["fields"], "reporter": reporter}}, None)
+    assert row["raw"]["reporter_id"] == "5b10ac8d82e05b22cc7d4ef5"
+    jira._mask(row, "reporter_name", "reporter_email", ("summary", "description", "resolution_notes"))
+    assert (row["reporter_name"], row["reporter_email"]) == ("<PERSON_1>", "<EMAIL_1>")
+    assert row["raw"]["reporter_id"] == "5b10ac8d82e05b22cc7d4ef5"  # what tells reporters apart in a storm
+    assert jira.map_ticket(OPEN_ISSUE, None)["raw"]["reporter_id"] is None  # Jira gave no account id
+    no_reporter = {"key": "AMS-9", "fields": {**OPEN_ISSUE["fields"], "reporter": None}}
+    assert jira.map_ticket(no_reporter, None)["raw"]["reporter_id"] is None
 
 
 async def test_tickets_reach_the_agents_table(client, fake_jira):
@@ -269,8 +282,13 @@ async def test_agents_run_off_the_event_loop_thread(monkeypatch):
     monkeypatch.setattr(jira, "run_triage", lambda db: seen.append(("triage", threading.current_thread().name)))
     monkeypatch.setattr(jira, "run_closure", lambda db: seen.append(("closure", threading.current_thread().name)))
     monkeypatch.setattr(jira, "run_knowledge", lambda db: seen.append(("knowledge", threading.current_thread().name)))
+
+    async def auto_assign(db):
+        seen.append(("assign", threading.current_thread().name))
+
+    monkeypatch.setattr("app.personas.service.auto_assign", auto_assign)
     await jira.run_agents()
-    assert [s[0] for s in seen] == ["dq", "triage", "closure", "knowledge"]  # a resolved ticket's notes, then learning
+    assert [s[0] for s in seen] == ["dq", "triage", "assign", "closure", "knowledge"]  # a resolved ticket's notes, then learning
     assert all(name != threading.current_thread().name for _, name in seen)  # the API's loop stays free
 
 

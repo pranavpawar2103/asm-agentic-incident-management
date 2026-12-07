@@ -48,6 +48,13 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-raised: var(--raised);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --shadow-raised: var(--raised-shadow);
+  --shadow-panel: var(--panel-shadow);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -59,11 +66,19 @@
 
 :root {
   color-scheme: light;
-  --background: #f3f2f0;
+  --background: #ffffff;              /* the page is white; panels are grey, tiles on them white */
   --foreground: #191d38;              /* navy ink */
   --body: #3a3e55;
-  --card: #ffffff;
+  --card: #f7f7f7;
   --card-foreground: #191d38;
+  --raised: #ffffff;
+  --raised-shadow: 0 1px 1px rgb(0 0 0 / 0.05), 0 0 0 1px rgb(0 0 0 / 0.06);
+  --panel-shadow: 0 1px 0 rgb(0 0 0 / 0.02), 0 1px 12px rgb(0 0 0 / 0.06), 0 0 1px rgb(0 0 0 / 0.32);
+  --primary-top: #c2123a;             /* top of the glossy red (gloss-primary) */
+  --good: #1f7a3d;                    /* delta chips: text on its -soft background */
+  --good-soft: #dcf5e3;
+  --bad: #a20a29;
+  --bad-soft: #f9eaed;
   --popover: #ffffff;
   --popover-foreground: #191d38;
   --primary: #a20a29;                 /* corporate crimson: brand and P1 */
@@ -71,7 +86,7 @@
   --primary-foreground: #ffffff;
   --secondary: #ffffff;               /* card surface, ink text */
   --secondary-foreground: #191d38;
-  --muted: #eeedf1;
+  --muted: #ececee;
   --muted-foreground: #5d6077;
   --accent: #f9eaed;                  /* soft red: hover and selected */
   --accent-foreground: #191d38;
@@ -90,15 +105,36 @@
   --chart-3: #8f92a6;
   --chart-4: #c3c5d2;
   --chart-5: #e1e2e9;
+  /* Service-performance charts, validated with the dataviz checker (light, on the card):
+     priority is ordinal, one hue, P1 darkest; the accent/grey pair is for emphasis; seq-1..5 for magnitude (heatmap). */
+  --viz-p1: #0d366b;
+  --viz-p2: #1c5cab;
+  --viz-p3: #3987e5;
+  --viz-p4: #86b6ef;
+  --viz-accent: #a20a29;
+  --viz-muted: #8f92a6;
+  --viz-seq-1: #cde2fb;
+  --viz-seq-2: #86b6ef;
+  --viz-seq-3: #3987e5;
+  --viz-seq-4: #1c5cab;
+  --viz-seq-5: #0d366b;
+  --viz-on-seq-1: #191d38;            /* text on each heatmap step */
+  --viz-on-seq-2: #191d38;
+  --viz-on-seq-3: #ffffff;
+  --viz-on-seq-4: #ffffff;
+  --viz-on-seq-5: #ffffff;
+  --viz-grid: rgba(25, 29, 56, 0.08);
+  --viz-good: #1f7a3d;               /* a change for the better (KPI deltas) */
+  --viz-bad: #a20a29;
   --radius: 0.5rem;
-  --sidebar: #a20a29;                 /* red menu, white text */
-  --sidebar-foreground: #ffffff;
-  --sidebar-primary: #ffffff;
-  --sidebar-primary-foreground: #a20a29;
-  --sidebar-accent: rgba(255, 255, 255, 0.12);
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgba(255, 255, 255, 0.2);
-  --sidebar-ring: #ffffff;
+  --sidebar: #f7f7f7;                 /* light menu: the panel colour, ink text */
+  --sidebar-foreground: #191d38;
+  --sidebar-primary: #a20a29;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(25, 29, 56, 0.06);
+  --sidebar-accent-foreground: #191d38;
+  --sidebar-border: rgba(25, 29, 56, 0.1);
+  --sidebar-ring: #a20a29;
 }
 
 .dark {
@@ -108,6 +144,14 @@
   --body: #d5d7e8;
   --card: #1a1f3d;
   --card-foreground: #f1f2fa;
+  --raised: #262b50;
+  --raised-shadow: 0 1px 1px rgb(0 0 0 / 0.3), 0 0 0 1px rgb(255 255 255 / 0.08);
+  --panel-shadow: 0 1px 12px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.08);
+  --primary-top: #e02a52;
+  --good: #5fd08a;
+  --good-soft: #17402a;
+  --bad: #ff6b86;
+  --bad-soft: #3a1826;
   --popover: #1a1f3d;
   --popover-foreground: #f1f2fa;
   --primary: #c9183f;
@@ -131,8 +175,33 @@
   --chart-3: #a4a8c4;
   --chart-4: #6a6e8a;
   --chart-5: #353a5c;
-  --sidebar: #b8143a;
-  --sidebar-primary-foreground: #b8143a;
+  --sidebar: #1a1f3d;
+  --sidebar-foreground: #f1f2fa;
+  --sidebar-primary: #c9183f;
+  --sidebar-accent: rgba(241, 242, 250, 0.06);
+  --sidebar-accent-foreground: #f1f2fa;
+  --sidebar-border: rgba(255, 255, 255, 0.1);
+  --sidebar-ring: #ff6b86;
+  /* Dark: the ramps flip (most is lightest), each validated against the dark card. */
+  --viz-p1: #b7d3f6;
+  --viz-p2: #6da7ec;
+  --viz-p3: #3987e5;
+  --viz-p4: #1c5cab;
+  --viz-accent: #e8355c;
+  --viz-muted: #8f92a6;
+  --viz-seq-1: #1c5cab;
+  --viz-seq-2: #256abf;
+  --viz-seq-3: #3987e5;
+  --viz-seq-4: #86b6ef;
+  --viz-seq-5: #cde2fb;
+  --viz-on-seq-1: #ffffff;
+  --viz-on-seq-2: #ffffff;
+  --viz-on-seq-3: #ffffff;
+  --viz-on-seq-4: #11142a;
+  --viz-on-seq-5: #11142a;
+  --viz-grid: rgba(255, 255, 255, 0.08);
+  --viz-good: #5fd08a;
+  --viz-bad: #ff6b86;
 }
 
 /* The SLA gauge fills from empty to its share of the half circle (length 264). */
@@ -140,6 +209,27 @@
   from {
     stroke-dashoffset: 264;
   }
+}
+
+/* On a ticket, what an agent prepared for the person glows in and out: the draft reply until it has been opened, the closure
+   note's next step while it can be pressed, and a knowledge draft awaiting review. Never an answer to a choice
+   (agreeing with a priority, saying a fix worked): a glow there would steer the answer. */
+@keyframes glow-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px color-mix(in oklab, var(--primary) 22%, transparent),
+      0 0 16px 2px color-mix(in oklab, var(--primary) 45%, transparent);
+  }
+}
+.glow-pulse {
+  animation: glow-pulse 1.8s ease-in-out infinite;
+}
+.glow-pulse:disabled {
+  animation: none;
 }
 
 @layer base {
@@ -172,4 +262,37 @@
 @utility scroll-thin {
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
+}
+
+/* The glossy red of the primary button and the active menu item. The ring and highlight go through Tailwind's shadow
+   variables so a focus ring adds to them instead of replacing them. */
+@utility gloss-primary {
+  --tw-shadow: 0 0 0 1px var(--primary-top);
+  --tw-inset-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
+  background-image: linear-gradient(to bottom, var(--primary-top), var(--primary));
+  color: var(--primary-foreground);
+  box-shadow: var(--tw-inset-shadow), var(--tw-shadow);
+}
+
+/* Chart entrances; set an inline animation-delay to stagger them. */
+@keyframes bar-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+@utility bar-rise {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: bar-rise 0.6s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes cell-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@utility cell-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cell-pop 0.3s cubic-bezier(0.4, 0, 0.2, 1) both;
 }

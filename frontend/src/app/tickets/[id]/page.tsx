@@ -22,6 +22,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api-client";
@@ -30,7 +31,7 @@ import { incidentService } from "@/services/incident-service";
 import { jiraService } from "@/services/jira-service";
 import { pipelineService } from "@/services/pipeline-service";
 import { ticketService } from "@/services/ticket-service";
-import { AttentionItem } from "@/types/incident";
+import { AttentionItem, Storm } from "@/types/incident";
 import { AgentRun, FixOutcome, FLAGS, Outcome, PipelineTicket } from "@/types/pipeline";
 import { ServiceNowTicket } from "@/types/servicenow";
 import { Check, ChevronDown, Contrast, LoaderCircle, Play, Send, ThumbsDown, ThumbsUp, TriangleAlert } from "lucide-react";
@@ -162,6 +163,37 @@ type Audit = { model?: string; input_tokens?: number; output_tokens?: number; la
 
 /** One agent verdict: what it decided, why, and (for a model call) what it cost.
  *  With `action` (the question to answer on a fix), that comes right after the steps and the rest folds under it. */
+/** The reply an agent drafted for the requester, opened as a pop-up. Its button glows until it has been opened once. */
+function DraftReply({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const [seen, setSeen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Button
+        size="xs"
+        variant="outline"
+        className={cn("w-fit border-primary/40 bg-primary/5 text-primary", !seen && "glow-pulse")}
+        onClick={() => {
+          setOpen(true);
+          setSeen(true);
+        }}
+      >
+        Draft reply to the requester
+      </Button>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Draft reply to the requester</DialogTitle>
+          <DialogDescription>Written by the agent from what is missing on the ticket. Nothing is sent until you send it.</DialogDescription>
+        </DialogHeader>
+        <p className="whitespace-pre-wrap break-words rounded-lg border border-border bg-muted px-3 py-2 text-[13px]">{text}</p>
+        <DialogFooter>
+          <DialogClose render={<Button variant="secondary" />}>Close</DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function Run({ run, action, children }: { run: AgentRun; action?: React.ReactNode; children?: React.ReactNode }) {
   const o = run.output;
   // Resolution only: runbook id -> ranking factor from engineers' ratings on tickets of the same kind.
@@ -175,6 +207,7 @@ function Run({ run, action, children }: { run: AgentRun; action?: React.ReactNod
   const steps = Array.isArray(o.steps) ? (o.steps as string[]) : [];
   const references = Array.isArray(o.references) ? (o.references as string[]) : [];
   const reason = (o.reason as string | undefined) ?? answer.reason;
+  const chase = answer.chase_email ?? (o.chase_email as string | undefined);  // the model's draft, or the one a rule drafted
   const missing = [...((o.missing as string[] | undefined) ?? []), ...(answer.missing ?? [])];
   const signals = o.signals as Record<string, unknown> | undefined;
   const impact = o.impact as Record<string, { level: string; quote: string | null }> | null | undefined;
@@ -191,7 +224,7 @@ function Run({ run, action, children }: { run: AgentRun; action?: React.ReactNod
         {typeof o.score === "number" && <span>Score: {o.score} of 6</span>}
         {run.agent === "knowledge_builder" && typeof o.article === "string" && <span>Article: <span className="font-mono">{o.article}</span></span>}
         {run.agent === "knowledge_builder" && typeof (o.draft as { draft_id?: number } | undefined)?.draft_id === "number" && (
-          <Link href="/agents/knowledge" className="font-semibold text-primary">
+          <Link href="/agents/knowledge" className="glow-pulse rounded-md border border-primary/40 bg-primary/5 px-2 py-0.5 font-semibold text-primary">
             Draft #{(o.draft as { draft_id: number }).draft_id} awaiting review
           </Link>
         )}
@@ -220,12 +253,7 @@ function Run({ run, action, children }: { run: AgentRun; action?: React.ReactNod
           <span>Based on ratings for tickets with the same application and triage rule.</span>
         </p>
       )}
-      {answer.chase_email && (
-        <details>
-          <summary className="cursor-pointer text-xs font-semibold text-primary">Draft reply to the requester</summary>
-          <p className="mt-1 whitespace-pre-wrap break-words rounded-lg border border-border bg-muted px-3 py-2">{answer.chase_email}</p>
-        </details>
-      )}
+      {chase && <DraftReply text={chase} />}
       {signals && (
         <details>
           <summary className="cursor-pointer text-xs font-semibold text-primary">Signals evaluated</summary>
@@ -509,6 +537,23 @@ function StepCard({
 }
 
 /** Replies on the ticket, and a box to add one: to the caller (on the Jira issue, only when Send is pressed) or an internal note. */
+/** A section kept minimized under the current step: one row until it is opened. */
+function Fold({ title, children }: { title: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className="flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-dashed border-border-strong px-4 py-2 text-left hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+        <span className="flex-1 text-[13px] font-semibold">{title}</span>
+        <span className="text-[13px] font-semibold text-primary">{open ? "Hide" : "Show"}</span>
+        <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden="true" />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="pt-2">{children}</div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 function Updates({ ticket, toJira, whyNotJira, onSent }: { ticket: PipelineTicket; toJira: boolean; whyNotJira: string; onSent: () => unknown }) {
   const person = usePerson();
   const [mode, setMode] = useState<"caller" | "internal">(toJira ? "caller" : "internal");
@@ -680,7 +725,7 @@ function ClosureEdit({ ticketId, run, notes, onSaved }: { ticketId: string; run:
       />
       <div className="flex flex-wrap items-center gap-2">
         {canAccept && (
-          <Button size="sm" disabled={busy || saved !== null} onClick={() => decide("accepted")}>
+          <Button size="sm" className="glow-pulse" disabled={busy || saved !== null} onClick={() => decide("accepted")}>
             Accept draft
           </Button>
         )}
@@ -971,7 +1016,7 @@ function ClosureNote({
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" disabled={busy || doing !== null} onClick={() => call("approve", () => pipelineService.leadReview(ticket.id, { action: "approved", reviewer: person }))}>
+                <Button size="sm" className="glow-pulse" disabled={busy || doing !== null} onClick={() => call("approve", () => pipelineService.leadReview(ticket.id, { action: "approved", reviewer: person }))}>
                   {doing === "approve" ? <LoaderCircle className="animate-spin" /> : <Check />}
                   Approve closure note
                 </Button>
@@ -986,7 +1031,7 @@ function ClosureNote({
         </div>
       ) : needsReview ? (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
-          <Button size="sm" disabled={busy || doing !== null || edited || gap || !saved.trim()} onClick={() => call("submit", () => pipelineService.submitReview(ticket.id, person))}>
+          <Button size="sm" className="glow-pulse" disabled={busy || doing !== null || edited || gap || !saved.trim()} onClick={() => call("submit", () => pipelineService.submitReview(ticket.id, person))}>
             {doing === "submit" ? <LoaderCircle className="animate-spin" /> : <Send />}
             {doing === "submit" ? "Submitting…" : "Submit for lead approval"}
           </Button>
@@ -996,7 +1041,7 @@ function ClosureNote({
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
-          <Button size="sm" disabled={blocked || busy || doing !== null || edited || gap || !saved.trim()} onClick={() => call("send", () => pipelineService.closeInJira(ticket.id, person))}>
+          <Button size="sm" className="glow-pulse" disabled={blocked || busy || doing !== null || edited || gap || !saved.trim()} onClick={() => call("send", () => pipelineService.closeInJira(ticket.id, person))}>
             {doing === "send" ? <LoaderCircle className="animate-spin" /> : <Send />}
             {doing === "send" ? (fromJira ? "Sending…" : "Closing…") : fromJira ? `Send closure note to ${source}` : `Mark as closed in ${source}`}
           </Button>
@@ -1044,6 +1089,7 @@ function Ticket() {
   const [site, setSite] = useState<string | null>(null);
   const [writeBack, setWriteBack] = useState(false);
   const [sla, setSla] = useState<AttentionItem | null>(null);
+  const [storm, setStorm] = useState<Storm | null>(null);
   const [running, setRunning] = useState<Agent | null>(null);
   const [runFailed, setRunFailed] = useState<string | null>(null);
   const person = usePerson();
@@ -1111,7 +1157,10 @@ function Ticket() {
   useEffect(() => {
     if (ticket && !closed)
       incidentService.getAttention().then(
-        (a) => setSla(a.p1_p2.find((i) => i.ticket_id === ticket.id) ?? null),
+        (a) => {
+          setSla(a.p1_p2.find((i) => i.ticket_id === ticket.id) ?? null);
+          setStorm(a.storms.find((s) => s.ticket_ids.includes(ticket.id)) ?? null);
+        },
         () => {}
       );
   }, [ticket, closed]);
@@ -1152,7 +1201,9 @@ function Ticket() {
   const triage = ticket?.agent_runs.findLast((r) => r.agent === "triage");
   const dq = ticket?.agent_runs.findLast((r) => r.agent === "data_quality");
   // The draft reply can go to Jira only while the ticket still waits for the reporter, and only from the latest check.
-  const draft = ticket?.pipeline_status === "awaiting_info" ? (dq?.output.answer as { chase_email?: string | null } | undefined)?.chase_email : null;
+  const draft = ticket?.pipeline_status === "awaiting_info"
+    ? ((dq?.output.answer as { chase_email?: string | null } | undefined)?.chase_email ?? (dq?.output.chase_email as string | undefined))
+    : null;
   const recommended = typeof triage?.output.priority === "number" ? triage.output.priority : null;
   const decided = ticket?.decided?.final_priority ? ticket.decided : null;
   // A result's rating: this person's latest, else the latest anyone gave.
@@ -1751,6 +1802,30 @@ function Ticket() {
                 </div>
               </section>
 
+              {/* Kept minimized under the current step: context for the agents, and updates to and from the requester. */}
+              {!closed && (
+                <Fold title="Add context for the agents">
+                  <Card className="gap-0 py-0">
+                    {/* Remounts when the stored note changes, so the box shows it as kept (personal details masked). */}
+                    <Note key={ticket.guidance ?? ""} ticketId={ticket.id} text={ticket.guidance ?? ""} busy={busy} rerun={rerun} inputChanged={rerunAgent !== null && inputChanged(rerunAgent)} onSaved={load} />
+                  </Card>
+                </Fold>
+              )}
+              <Fold title={`Updates (${ticket.comments.length})`}>
+                <Updates
+                  ticket={ticket}
+                  toJira={jira && writeBack && !closed}
+                  whyNotJira={
+                    !jira
+                      ? "This ticket did not originate in Jira, so replies to the requester can't be sent from here."
+                      : closed
+                        ? `The ticket is closed in ${source}.`
+                        : "Jira write-back is disabled for this console."
+                  }
+                  onSent={load}
+                />
+              </Fold>
+
               {freshShown && (
                 <section
                   key={`fresh-${freshShown}`}
@@ -1775,7 +1850,7 @@ function Ticket() {
 
               {cardsDone.length > 0 && (
                 <Collapsible open={doneOpen || closed} onOpenChange={setDoneOpen}>
-                  <CollapsibleTrigger className="flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-dashed border-border-strong px-4 py-2 text-left hover:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                  <CollapsibleTrigger className="flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-dashed border-border-strong px-4 py-2 text-left hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
                     <StateDot state="done" />
                     <span className="flex-1 text-[13px] font-semibold">Done · {cardsDone.length}</span>
                     <span className="text-[13px] font-semibold text-primary">{doneOpen || closed ? "Hide" : "Show"}</span>
@@ -1787,25 +1862,6 @@ function Ticket() {
                 </Collapsible>
               )}
 
-              {!closed && (
-                <Card className="gap-0 py-0">
-                  {/* Remounts when the stored note changes, so the box shows it as kept (personal details masked). */}
-                  <Note key={ticket.guidance ?? ""} ticketId={ticket.id} text={ticket.guidance ?? ""} busy={busy} rerun={rerun} inputChanged={rerunAgent !== null && inputChanged(rerunAgent)} onSaved={load} />
-                </Card>
-              )}
-
-              <Updates
-                ticket={ticket}
-                toJira={jira && writeBack && !closed}
-                whyNotJira={
-                  !jira
-                    ? "This ticket did not originate in Jira, so replies to the requester can't be sent from here."
-                    : closed
-                      ? `The ticket is closed in ${source}.`
-                      : "Jira write-back is disabled for this console."
-                }
-                onSent={load}
-              />
             </div>
 
             <div className="flex flex-col gap-4">
@@ -1861,6 +1917,38 @@ function Ticket() {
                   ]}
                 />
               </Card>
+              {storm && !closed && (
+                <Card className="gap-0 py-0">
+                  <SectionHead title={`Linked tickets (${storm.ticket_ids.length - 1})`}>
+                    {role !== "engineer" && (
+                      <Link href="/incidents" className="text-xs underline-offset-4 hover:underline">
+                        Open in Incidents
+                      </Link>
+                    )}
+                  </SectionHead>
+                  <p className="px-4 pt-3 text-xs text-muted-foreground">
+                    {storm.people} {storm.people === 1 ? "person" : "people"} reported the same issue at once{storm.application ? ` on ${storm.application}` : ""}.{" "}
+                    {storm.main_ticket_id === ticket.id
+                      ? "This is the main ticket: the others follow its priority."
+                      : `This ticket follows the main ticket ${storm.main_ticket_id}.`}
+                  </p>
+                  <ul role="list" className="flex flex-col gap-1.5 px-4 py-3 text-sm">
+                    {storm.ticket_ids
+                      .filter((t) => t !== ticket.id)
+                      .map((t) => (
+                        <li key={t} className="flex flex-col gap-0.5">
+                          <span className="flex items-center gap-2">
+                            <Link href={`/tickets/${encodeURIComponent(t)}`} className="font-mono underline-offset-4 hover:underline">
+                              {t}
+                            </Link>
+                            {t === storm.main_ticket_id && <Badge variant="secondary">Main ticket</Badge>}
+                          </span>
+                          {storm.ticket_summaries?.[t] && <span className="text-xs text-muted-foreground">{storm.ticket_summaries[t]}</span>}
+                        </li>
+                      ))}
+                  </ul>
+                </Card>
+              )}
               <Activity ticket={ticket} />
             </div>
           </div>

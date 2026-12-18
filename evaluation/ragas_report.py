@@ -18,6 +18,7 @@ The reference answer is the text of that article. Scores:
   retrieval_mrr      mean of 1 / its rank among those excerpts, 0 when it was not shown (no model)
   citation_valid     share of the cited references that the agent's searches showed (no model)
   no_match_rate      the tickets with no article: the agent answered no_match (no model)
+Answer relevancy is not scored: RAGAS needs an embeddings model for it, and the repo's embedder is not one.
 The answer key was written by us; an expert should confirm it.
 """
 
